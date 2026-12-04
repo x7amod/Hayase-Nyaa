@@ -6,36 +6,40 @@ import { getPrimarySearchTitles, getSearchTitles } from './titles.js'
 import { toTorrentResult } from './rss.js'
 import { detectQuerySeason } from './season.js'
 
+const log = (options, ...args) => {
+  if (options?.logging) console.log('[NyaaSi]', ...args)
+}
+
 const NyaaSi = new class NyaaSi {
   base = 'https://nyaa.si/?page=rss&c=1_2&q='
 
-  single(query) {
-    console.log('[NyaaSi] single()', { titles: query.titles, episode: query.episode, resolution: query.resolution, exclusions: query.exclusions, anilistId: query.anilistId })
+  single(query, options) {
+    log(options, 'single()', { titles: query.titles, episode: query.episode, resolution: query.resolution, exclusions: query.exclusions, anilistId: query.anilistId })
     return this.search(query, {
       mode: 'single',
       episode: query.episode,
       absoluteEpisodeNumber: query.absoluteEpisodeNumber,
       episodeNumbers: [query.episode, query.absoluteEpisodeNumber],
       resolution: query.resolution,
-    })
+    }, options)
   }
 
-  batch(query) {
-    console.log('[NyaaSi] batch()', { titles: query.titles, episodeCount: query.episodeCount, resolution: query.resolution, exclusions: query.exclusions, anilistId: query.anilistId })
-    console.log('[NyaaSi] media.status:', query.media?.status)
+  batch(query, options) {
+    log(options, 'batch()', { titles: query.titles, episodeCount: query.episodeCount, resolution: query.resolution, exclusions: query.exclusions, anilistId: query.anilistId })
+    log(options, 'media.status:', query.media?.status)
     if (query.media?.status === 'RELEASING') {
-      console.log('[NyaaSi] skipping batch - show is still airing')
+      log(options, 'skipping batch - show is still airing')
       return []
     }
-    return this.search(query, { mode: 'batch', episodeCount: query.episodeCount })
+    return this.search(query, { mode: 'batch', episodeCount: query.episodeCount }, options)
   }
 
-  movie(query) {
-    console.log('[NyaaSi] movie()', { titles: query.titles, resolution: query.resolution, exclusions: query.exclusions, anilistId: query.anilistId })
-    return this.search(query, { mode: 'movie' })
+  movie(query, options) {
+    log(options, 'movie()', { titles: query.titles, resolution: query.resolution, exclusions: query.exclusions, anilistId: query.anilistId })
+    return this.search(query, { mode: 'movie' }, options)
   }
 
-  async search(query, searchContext) {
+  async search(query, searchContext, options) {
     try {
       const startTime = Date.now()
       const primaryTitles = getPrimarySearchTitles(query)
@@ -47,7 +51,7 @@ const NyaaSi = new class NyaaSi {
         if (!fullPlan.length) return []
       }
 
-      console.log('[NyaaSi] primary search plan:', primaryPlan.map(entry => entry.term))
+      log(options, 'primary search plan:', primaryPlan.map(entry => entry.term))
       const fetcher = query.fetch || fetch
       const results = []
       const filtered = []
@@ -78,22 +82,22 @@ const NyaaSi = new class NyaaSi {
         const fallbackPlan = fullPlan.filter(entry => !primaryTerms.has(entry.term.toLowerCase()))
         const remainingBudget = DEFAULT_SEARCH_BUDGET_MS - (Date.now() - startTime)
         if (fallbackPlan.length && remainingBudget > 0) {
-          console.log('[NyaaSi] fallback search plan:', fallbackPlan.map(entry => entry.term))
+          log(options, 'fallback search plan:', fallbackPlan.map(entry => entry.term))
           collectOutcomes(await fetchSearchPlan(fetcher, this.base, fallbackPlan, remainingBudget))
         }
       }
 
-      console.log('[NyaaSi] raw results:', results.length)
-      console.log('[NyaaSi] after filter:', filtered.length)
+      log(options, 'raw results:', results.length)
+      log(options, 'after filter:', filtered.length)
       const ranked = rankResults(filtered, query, resultContext, queryTitles)
-      console.log('[NyaaSi] final results:', ranked.map(result => {
+      log(options, 'final results:', ranked.map(result => {
         const episode = result.title.match(/[-\s](\d{1,3})\s|E(\d{1,3})|S\d+E(\d{1,3})/i)
         const episodeNumber = episode ? (episode[1] || episode[2] || episode[3]) : '??'
         return episodeNumber + ' ' + result.title.slice(0, 70)
       }))
       return ranked
     } catch (error) {
-      console.error('[NyaaSi] search error:', error)
+      log(options, 'search error:', error)
       return []
     }
   }
